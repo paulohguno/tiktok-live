@@ -1,9 +1,10 @@
 // DATA
 let connection = new TikTokIOConnection(undefined);
 let gameWords = [];
-let gamegameSelectedWord = null;
+let gameSelectedWord = null;
 let gameTimer = null;
 let gameStatus = false;
+let playerScores = {}; 
 
 // Config
 let confComment = false;
@@ -45,7 +46,6 @@ $(document).ready(() => {
         } else {
             alert("Start game first!");
         }
-        
     });
 
     // Test
@@ -132,7 +132,7 @@ function shuffle(a) {
 
 function countDown() {
     // Counter
-    let timeleft = 60 * 5; // 5 Mins
+    let timeleft = 99999; 
 
     // Clear
     if (gameTimer != null) {
@@ -183,6 +183,28 @@ function loadGame() {
     }
 }
 
+function updateTop5Rank() {
+    $('#top5-sidebar').css({
+        'z-index': '99999',
+        'position': 'absolute'
+    });
+
+    let sortedPlayers = Object.values(playerScores)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5);
+    
+    let html = '';
+    sortedPlayers.forEach((player) => {
+        html += `
+        <div style="display: flex; align-items: center; gap: 6px; background: #000000; padding: 3px 10px 3px 3px; border-radius: 50px; position: relative; z-index: 99999; border: 1px solid rgba(255,255,255,0.1);">
+            <img src="${player.photoUrl}" style="width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 1.5px solid #fff;" />
+            <span style="font-size: 11px; font-weight: bold; color: #fff; font-family: sans-serif; white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis;">${player.name}</span>
+        </div>`;
+    });
+    
+    $('#top5-sidebar').html(html);
+}
+
 function checkWinner(data, msg) {
     // Check type
     if (typeof gameSelectedWord === 'string' && typeof msg === 'string') {
@@ -194,8 +216,16 @@ function checkWinner(data, msg) {
             // Sound
             playSound(4);
 
-            // Play TTS
             let userName = (data.user && (data.user.uniqueId || data.user.nickname)) ? (data.user.uniqueId || data.user.nickname) : 'Unknown';
+            let photoUrl = (data.user && data.user.profilePictureUrl) ? data.user.profilePictureUrl : '/assets/img/image.png';
+            let userId = (data.user && data.user.userId) ? data.user.userId : userName;
+            
+            if (!playerScores[userId]) {
+                playerScores[userId] = { name: userName, photoUrl: photoUrl, score: 0 };
+            }
+            playerScores[userId].score += 1;
+            updateTop5Rank(); 
+
             let tssMsg = MSG_WINNER.replace("|username|", userName);
             speakTTS(tssMsg);
 
@@ -251,7 +281,7 @@ function addContent(payload) {
     content.append("<div class='item'>" + payload + "</div>");
 
     // Scroll top bottom
-    content.animate({ scrollTop: content.get(0).scrollHeight}, 333);
+    content.animate({ scrollTop: content.get(0).scrollHeight}, 30);
 }
 
 function addMessage(data, msg) {
@@ -287,7 +317,6 @@ function addGift(data) {
     if (typeof MSG_GIFT !== 'undefined') {
         msg = MSG_GIFT.replace('|username|', userName);
     } else {
-        console.warn('MSG_GIFT is undefined! Did you forget to include msg_en.js?');
         msg = userName + ' sent a gift!';
     }
     msg += ` <span class='gift-highlight'>🎁 ${repeatCount} × ${sanitize(giftName)}</span>`;
@@ -312,7 +341,6 @@ connection.on('chat', (data) => {
 
 // New gift received
 connection.on('gift', (data) => {
-    console.log('Gift event received:', data);
     addGift(data);
 })
 
@@ -344,22 +372,12 @@ connection.on('social', (data) => {
 })
 
 // Member join
-let joinMsgDelay = 0;
 connection.on('member', (data) => {
-    let addDelay = 250;
-    if (joinMsgDelay > 500) addDelay = 100;
-    if (joinMsgDelay > 1000) addDelay = 0;
-
-    joinMsgDelay += addDelay;
-
-    setTimeout(() => {
-        joinMsgDelay -= addDelay;
-        // Check setting
-        if (confJoin) {
-            // Print join
-            addMessage(data, "joined");
-        }
-    }, joinMsgDelay);
+    // Check setting
+    if (confJoin) {
+        // Print join
+        addMessage(data, "joined");
+    }
 })
 
 // End
